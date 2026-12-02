@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тренажёр движений</title>
+<meta name="description" content="Тренажёр движений номера «Зов Старейшины Илина»: одно движение по кругу, замедление, зеркало, разбор плавности, камера и сравнение с образцом.">
+<!-- Папка с роликами относительно страницы. В проекте — ../video/, на GitHub Pages tools/publish_trainer.sh меняет на video/. -->
+<meta name="video-base" content="video/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Тёмный театр без света в зале — тот же образ, что у страниц «Пластика номера» и «Маршрут». Светлой темы нет намеренно:
+   тренажёр смотрят в зале и дома вечером, а ролики сняты на тёмной сцене. */
+:root {
+  --bg: #0D0B11; --panel: #16131B; --panel-2: #1D1924; --line: #2C2733; --ink: #EDE7DC; --ink-2: #A69EAF; --ink-3: #6F6878;
+  --red: #D8434C; --gold: #E6B65A; --spirit: #A493E0; --jade: #5BB39A;
+  --f-display: "Cormorant Garamond", "Georgia", serif;
+  --f-body: "Golos Text", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", "Consolas", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--f-body) }
+button, select { font: inherit; color: inherit }
+button { cursor: pointer }
+:focus-visible { outline: 2px solid var(--jade); outline-offset: 2px }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 14px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line) }
+.top h1 { font-family: var(--f-display); font-weight: 700; font-size: clamp(26px, 3.2vw, 34px); line-height: 1.05; margin: 0 }
+.meta { font-family: var(--f-mono); font-size: 12px; letter-spacing: .05em; color: var(--ink-2); text-transform: uppercase }
+.top .sp { flex: 1 }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--ink-2) }
+.ghost:hover { color: var(--ink); border-color: var(--ink-3) }
+
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr) }
+.list { border-right: 1px solid var(--line); position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 6px 0 24px }
+.grp { padding: 14px 16px 4px; font-family: var(--f-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3) }
+.item { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent; padding: 7px 14px 7px 13px; color: var(--ink-2) }
+.item:hover { background: var(--panel); color: var(--ink) }
+.item.on { background: var(--panel-2); border-left-color: var(--red); color: var(--ink) }
+.item .n { font-family: var(--f-mono); font-size: 12px; color: var(--ink-3) }
+.item .t { font-size: 14px; line-height: 1.3 }
+.item .r { font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 5px }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--line) }
+.dot.bad { background: var(--red) } .dot.jerky { background: var(--gold) } .dot.smooth { background: var(--jade) }
+
+.work { min-width: 0; padding: 14px max(16px, env(safe-area-inset-right)) 48px 20px }
+.pick { display: none; gap: 8px; margin-bottom: 10px }
+.pick select { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 15px }
+.nbtn { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 44px; padding: 6px 10px; font-size: 18px; line-height: 1 }
+.mhead { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px }
+.mnum { font-family: var(--f-display); font-weight: 700; font-size: 44px; line-height: .9; color: var(--red); min-width: 42px }
+.mhead .info { flex: 1; min-width: 0 }
+.mep { font-family: var(--f-mono); font-size: 12px; letter-spacing: .04em; color: var(--ink-2); text-transform: uppercase }
+.mhead h2 { font-family: var(--f-display); font-weight: 700; font-size: clamp(24px, 2.8vw, 32px); line-height: 1.1; margin: 2px 0 0; text-wrap: balance }
+.mhead .nav { display: flex; gap: 6px }
+
+.duo { display: grid; gap: 12px }
+.duo.cam-on { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+.stage { position: relative; aspect-ratio: 16 / 9; background: #08070B; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none }
+.stage.drag { cursor: grabbing }
+.stage video.ref { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; pointer-events: none }
+.hud { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none }
+.chip { font-family: var(--f-mono); font-size: 12px; letter-spacing: .03em; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(237,231,220,.25); color: var(--ink); background: rgba(13,11,17,.88); white-space: nowrap }
+.chip.cnt { color: var(--jade); border-color: var(--jade) }
+.chip.hold { color: #1A1206; background: var(--gold); border-color: var(--gold) }
+.chip.rep { color: var(--ink-2) }
+.cuebar { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 16px 12px; pointer-events: none; background: linear-gradient(to top, rgba(8,7,11,.97), rgba(8,7,11,.88) 58%, transparent) }
+/* Без приближения подсказка закрывает вшитую в ролик полосу со счётом (нижние 18 % кадра), чтобы текст не дублировался. */
+.stage.z1 .cuebar { min-height: 19%; display: flex; flex-direction: column; justify-content: flex-end; padding-top: 18px; background: linear-gradient(to top, rgba(8,7,11,.98) 0, rgba(8,7,11,.98) calc(100% - 16px), transparent) }
+.cuebar .ph { font-family: var(--f-mono); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--gold) }
+.cuebar .cue { font-size: clamp(15px, 1.8vw, 20px); font-weight: 600; line-height: 1.25; text-wrap: balance; text-shadow: 0 1px 8px #000 }
+.cover { position: absolute; inset: 0; background: rgba(8,7,11,.93); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; padding: 20px; pointer-events: none }
+.cover .big { font-family: var(--f-display); font-weight: 700; font-size: clamp(34px, 5vw, 60px); color: var(--jade); line-height: 1 }
+.cover .ph { font-size: clamp(20px, 2.6vw, 30px); font-weight: 600 }
+.cover .d { color: var(--ink-2); max-width: 46ch; font-size: clamp(13px, 1.4vw, 16px) }
+.cover .bar { width: min(70%, 420px); height: 4px; background: var(--line); border-radius: 2px; overflow: hidden }
+.cover .bar i { display: block; height: 100%; width: 0; background: var(--jade) }
+.gap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: rgba(8,7,11,.45); pointer-events: none }
+.gap .lbl { font-size: 15px; color: var(--ink); text-shadow: 0 1px 6px #000 }
+.gap .num { font-family: var(--f-display); font-weight: 700; font-size: clamp(60px, 9vw, 110px); line-height: 1; color: var(--ink); text-shadow: 0 2px 20px #000 }
+.loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink-2); font-size: 14px; background: rgba(8,7,11,.55); pointer-events: none }
+[hidden] { display: none !important }
+
+.lane { margin-top: 10px; position: relative }
+.lane canvas { display: block; width: 100%; height: 124px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; touch-action: none }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-3); margin-top: 6px }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+.pchip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--ink-2) }
+.pchip.hold { border-style: dashed }
+.pchip.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+.chips .lab { font-size: 12px; color: var(--ink-3); align-self: center; margin-right: 4px }
+
+.ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px; background: var(--panel); border: 1px solid var(--line) }
+/* Главные кнопки прилипают к низу экрана: ролик большой, а «Играть» и темп нужны всегда под рукой. */
+.ctrls.main { position: sticky; bottom: 0; z-index: 6; margin-top: 14px; border-radius: 10px 10px 0 0; box-shadow: 0 -10px 24px rgba(0,0,0,.45); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) }
+.ctrls.more { border-top: 0; border-radius: 0 0 10px 10px; background: var(--bg) }
+button.play { font-weight: 600; font-size: 15px; color: var(--bg); background: var(--ink); border: 0; border-radius: 999px; padding: 9px 20px; min-width: 124px }
+.step { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; font-size: 13px; color: var(--ink-2) }
+.ctl { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-3) }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden }
+.seg button { background: none; border: 0; padding: 6px 11px; font-size: 13px; color: var(--ink-2); white-space: nowrap }
+.seg button + button { border-left: 1px solid var(--line) }
+.seg button.on { background: var(--ink); color: var(--bg) }
+.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2); cursor: pointer }
+.cambtn { margin-left: auto; background: none; border: 1px solid var(--jade); color: var(--jade); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600 }
+
+.self { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; font-size: 13px; color: var(--ink-2) }
+.self .seg button.on.bad { background: var(--red); color: #fff }
+.self .seg button.on.jerky { background: var(--gold); color: #1A1206 }
+.self .seg button.on.smooth { background: var(--jade); color: #0D1A15 }
+.self .cnts { font-family: var(--f-mono); font-size: 12px; color: var(--ink-3) }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 18px }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px }
+.card h3 { margin: 0 0 8px; font-size: 13px; font-family: var(--f-mono); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2) }
+.card.smooth h3 { color: var(--jade) } .card.err h3 { color: var(--red) } .card.vid h3 { color: var(--spirit) }
+.card ul { margin: 0; padding-left: 18px } .card li { margin: 4px 0 }
+.phl { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0 }
+.phl dt { font-family: var(--f-mono); font-size: 12px; color: var(--ink-3); padding-top: 2px; white-space: nowrap }
+.phl dt button { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px }
+.phl dd { margin: 0 } .phl dd b { color: var(--ink) } .phl dd.hold b { color: var(--gold) }
+.note { font-size: 12px; color: var(--ink-3); margin-top: 14px }
+details.princ { margin-top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 16px }
+details.princ summary { cursor: pointer; padding: 12px 0; font-weight: 600 }
+.pr { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; padding-bottom: 14px }
+.pr div b { display: block; color: var(--gold); font-weight: 600 }
+.pr div { font-size: 14px; color: var(--ink-2) }
+.order { counter-reset: s; list-style: none; padding: 0; margin: 0 }
+.order li { counter-increment: s; position: relative; padding-left: 26px; margin: 6px 0 }
+.order li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%; background: var(--line); font: 11px/18px var(--f-mono); text-align: center; color: var(--ink) }
+
+/* Камера */
+.campanel { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.camframe { position: relative; aspect-ratio: 16 / 9; background: #08070B; border: 1px solid var(--jade); border-radius: 10px; overflow: hidden }
+.camframe video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1) }
+.camframe .hud .chip { border-color: var(--jade); color: var(--jade) }
+.camframe .rec { position: absolute; right: 10px; top: 10px; color: #fff; background: var(--red); border-radius: 999px; padding: 3px 10px; font: 12px var(--f-mono) }
+.live { display: block; width: 100%; height: 64px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px }
+.camctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.camctl button, .camctl a { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--ink); text-decoration: none }
+.camctl button.recbtn { border-color: var(--red); color: var(--red); font-weight: 600 }
+.camctl button:disabled { opacity: .4; cursor: default }
+.stats { font-size: 13px; color: var(--ink-2) }
+.stats b { color: var(--ink); font-family: var(--f-mono); font-weight: 500 }
+.cammsg { font-size: 12px; color: var(--ink-3) }
+
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; max-width: min(760px, 92vw); padding: 20px 22px }
+dialog::backdrop { background: rgba(0,0,0,.6) }
+dialog h2 { font-family: var(--f-display); margin: 0 0 8px; font-size: 28px }
+dialog h3 { font-size: 14px; color: var(--gold); margin: 16px 0 6px }
+dialog p, dialog li { color: var(--ink-2) }
+dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--ink) }
+
+@media (max-width: 1080px) { .layout { grid-template-columns: 240px minmax(0, 1fr) } }
+@media (max-width: 920px) {
+  .layout { grid-template-columns: minmax(0, 1fr) }
+  .list { display: none }
+  .pick { display: flex }
+  .mhead .nav { display: none }
+  .work { padding-left: max(16px, env(safe-area-inset-left)) }
+  .duo.cam-on { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 640px) {
+  .top { padding-top: 10px; padding-bottom: 8px }
+  .top .meta { display: none }
+  .top h1 { font-size: 24px }
+  .ghost { padding: 4px 11px; font-size: 12px }
+  .stage { aspect-ratio: 4 / 3.3 }
+  .cuebar .cue { font-size: 15px }
+  .mnum { display: none }
+  .mhead { margin-bottom: 8px }
+  .mhead h2 { font-size: 22px }
+  .ctrls { gap: 10px; padding: 10px }
+  /* На телефоне прилипшая панель — одна строка с прокруткой вбок, чтобы не закрывать шкалу. */
+  .ctrls.main { flex-wrap: nowrap; overflow-x: auto; gap: 8px; scrollbar-width: none; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) }
+  .ctrls.main::-webkit-scrollbar { display: none }
+  .ctrls.main > * { flex-shrink: 0 }
+  .ctrls.main .ctl { font-size: 0; gap: 0 }
+  .ctrls.main .seg button { font-size: 13px }
+  button.play { min-width: 96px; padding: 8px 14px }
+  .cambtn { margin-left: 0 }
+  .lane canvas { height: 112px }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Тренажёр движений</h1>
+  <span class="meta">«Зов Старейшины Илина» · хореография v3 · одно движение по кругу</span>
+  <span class="sp"></span>
+  <button class="ghost" id="helpBtn" type="button">Как заниматься</button>
+</header>
+
+<div class="layout">
+  <nav class="list" id="list" aria-label="Движения номера"></nav>
+
+  <main class="work">
+    <div class="pick">
+      <button class="nbtn" id="prevM2" type="button" aria-label="Предыдущее движение">‹</button>
+      <select id="pickSel" aria-label="Движение"></select>
+      <button class="nbtn" id="nextM2" type="button" aria-label="Следующее движение">›</button>
+    </div>
+
+    <div class="mhead">
+      <div class="mnum" id="mNum">1</div>
+      <div class="info">
+        <div class="mep" id="mEp"></div>
+        <h2 id="mTitle"></h2>
+      </div>
+      <div class="nav">
+        <button class="nbtn" id="prevM" type="button" aria-label="Предыдущее движение" title="Предыдущее (P)">‹</button>
+        <button class="nbtn" id="nextM" type="button" aria-label="Следующее движение" title="Следующее (N)">›</button>
+      </div>
+    </div>
+
+    <div class="duo" id="duo">
+      <div class="stage" id="stage" aria-label="Ролик-образец. Колесо или два пальца — приблизить, тянуть — сдвинуть, двойной щелчок — крупно или целиком.">
+        <video class="ref" id="v" playsinline preload="auto"></video>
+        <div class="hud">
+          <span class="chip" id="cTime">00:00.00</span>
+          <span class="chip cnt" id="cCnt">без счёта</span>
+          <span class="chip hold" id="cHold" hidden>ФИКСАЦИЯ</span>
+          <span class="chip rep" id="cRep">повтор 0</span>
+        </div>
+        <div class="cuebar"><div class="ph" id="cPh"></div><div class="cue" id="cCue"></div></div>
+        <div class="cover" id="cover" hidden>
+          <div class="big">ВАШ ХОД</div>
+          <div class="ph" id="covPh"></div>
+          <div class="d" id="covD"></div>
+          <div class="bar"><i id="covBar"></i></div>
+        </div>
+        <div class="gap" id="gap" hidden><div class="lbl" id="gapLbl"></div><div class="num" id="gapNum"></div></div>
+        <div class="loading" id="loading">Загрузка ролика…</div>
+      </div>
+
+      <div class="campanel" id="camPanel" hidden>
+        <div class="camframe">
+          <video id="cam" muted playsinline autoplay></video>
+          <video id="take" playsinline muted hidden></video>
+          <div class="hud"><span class="chip" id="camTag">ВЫ · вживую</span></div>
+          <span class="rec" id="recTag" hidden>● ЗАПИСЬ</span>
+          <div class="gap" id="camGap" hidden><div class="num" id="camGapNum"></div></div>
+        </div>
+        <canvas class="live" id="live" aria-label="Скорость вашего движения за последние 6 секунд"></canvas>
+        <div class="camctl">
+          <button class="recbtn" id="recBtn" type="button">● Записать попытку</button>
+          <button id="viewBtn" type="button" disabled>Сравнить с образцом</button>
+          <a id="dlBtn" href="#" download hidden>Скачать попытку</a>
+          <button id="camOff" type="button">Выключить камеру</button>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="cammsg">Запись: обратный отсчёт 3-2-1, затем образец идёт один раз в выбранном темпе — делайте вместе с ним. Видео с камеры остаётся на этом устройстве и никуда не отправляется.</div>
+      </div>
+    </div>
+
+    <div class="lane"><canvas id="lane" aria-label="Шкала движения: фазы, удары, счёт и кривая скорости. Щёлкните, чтобы перейти к моменту."></canvas></div>
+    <div class="legend">
+      <span><i style="background:var(--spirit)"></i>скорость в ролике: выше — быстрее, у нуля — неподвижность</span>
+      <span id="legTake" hidden><i style="background:var(--jade)"></i>ваша попытка</span>
+      <span><i style="background:var(--gold);height:8px;width:8px;transform:rotate(45deg)"></i>звук трека</span>
+      <span id="cSide" style="color:var(--ink-2)"></span>
+    </div>
+    <div class="chips" id="phaseChips"></div>
+
+    <div class="ctrls main">
+      <button class="play" id="playBtn" type="button">▶ Играть</button>
+      <button class="step" id="stepB" type="button" title="Кадр назад (←)">◀ кадр</button>
+      <button class="step" id="stepF" type="button" title="Кадр вперёд (→)">кадр ▶</button>
+      <span class="ctl">темп <span class="seg" id="segRate" role="group" aria-label="Темп"></span></span>
+      <span class="ctl">вид <span class="seg" id="segView" role="group" aria-label="Вид"></span></span>
+      <span class="ctl">режим <span class="seg" id="segMode" role="group" aria-label="Режим"></span></span>
+    </div>
+    <div class="ctrls more">
+      <span class="ctl">крупно <span class="seg" id="segZoom" role="group" aria-label="Крупность"></span></span>
+      <span class="ctl">пауза <span class="seg" id="segGap" role="group" aria-label="Пауза между повторами"></span></span>
+      <span class="ctl">звук <span class="seg" id="segSound" role="group" aria-label="Звук"></span></span>
+      <label class="chk" title="Ролики с дорисованными кадрами (96 к/с): в замедлении движение не дёргается"><input type="checkbox" id="smoothChk"> плавное замедление</label>
+      <button class="cambtn" id="camBtn" type="button">Камера: я рядом с образцом</button>
+    </div>
+
+    <div class="self">
+      <span>Как идёт это движение?</span>
+      <span class="seg" id="segSelf" role="group" aria-label="Самооценка"></span>
+      <span class="cnts" id="cnts"></span>
+    </div>
+
+    <div class="cards">
+      <section class="card"><h3>Как делать</h3><dl class="phl" id="dPh"></dl></section>
+      <section class="card smooth"><h3>Плавность</h3><ul id="dSm"></ul></section>
+      <section class="card err"><h3>Частые ошибки</h3><ul id="dEr"></ul></section>
+      <section class="card vid" id="cVid"><h3>В ролике иначе</h3><ul id="dVi"></ul></section>
+      <section class="card"><h3>Упражнение</h3><ul id="dDr"></ul><ol class="order" id="dOrd" style="margin-top:10px"></ol></section>
+    </div>
+
+    <details class="princ" id="princ">
+      <summary>Восемь правил плавности</summary>
+      <div class="pr" id="pr"></div>
+    </details>
+    <p class="note">Ролики — ИИ-видео (Gemini) по хореографии v3, подогнаны под трек: время везде — время трека. Разбор плавности и упражнения — предложение Claude, проверьте их на репетиции или с педагогом. Стороны («левая рука») — от лица исполнителя.</p>
+  </main>
+</div>
+
+<dialog id="help">
+  <h2>Как заниматься</h2>
+  <p>Выберите движение слева (на телефоне — в списке сверху). Оно крутится по кругу. Щёлкните по фазе под шкалой, чтобы крутить только её — например, один замах.</p>
+  <h3>Порядок работы с движением</h3>
+  <ol class="order" id="hOrd"></ol>
+  <h3>Кривая скорости</h3>
+  <p>Фиолетовая линия под роликом — насколько быстро меняется картинка в каждый момент. Плавное движение — пологий холм без зубцов. Фиксация — провал к нулю. Удар — пик прямо перед ударом и резкий спад.</p>
+  <h3>Камера</h3>
+  <p>Кнопка «Камера» ставит вас рядом с образцом. Под камерой — живая кривая вашей скорости: зубцы на ней — рывки. «Записать попытку» записывает один проход вместе с образцом. «Сравнить» крутит вашу попытку синхронно с образцом в любом темпе, а на шкале появляется ваша кривая.</p>
+  <h3>Клавиши</h3>
+  <p><kbd>Пробел</kbd> играть / пауза · <kbd>←</kbd> <kbd>→</kbd> кадр · <kbd>↑</kbd> <kbd>↓</kbd> темп · <kbd>M</kbd> зеркало · <kbd>R</kbd> режим · <kbd>N</kbd> <kbd>P</kbd> следующее / предыдущее движение</p>
+  <form method="dialog" style="text-align:right;margin-top:12px"><button class="ghost" type="submit">Понятно</button></form>
+</dialog>
+
+<script src="moves.js"></script>
+<script src="motion.js"></script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const VBASE = (document.querySelector('meta[name="video-base"]') || {}).content || '../video/';
+const FPS_SRC = 24, FPS_SMOOTH = 96;
+
+// ── хранилище: настройки и прогресс по движениям (только в этом браузере)
+const store = {
+  get(k, d) { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : d } catch (e) { return d } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} }
+};
+const SKEY = 'wwx-practice-settings-v1', PKEY = 'wwx-practice-progress-v1';
+const S = Object.assign({ rate: 0.5, mirror: true, sound: 'track', mode: 'loop', gap: 1, smooth: true }, store.get(SKEY, {}));
+const P = store.get(PKEY, {});
+const saveS = () => store.set(SKEY, S), saveP = () => store.set(PKEY, P);
+const prog = id => (P[id] = P[id] || { w: 0, o: 0, s: '' });
+
+// ── элементы
+const v = $('v'), stage = $('stage'), laneC = $('lane'), lctx = laneC.getContext('2d');
+
+// ── состояние
+let mi = 0, M = MOVES[0];
+let loopA = 0, loopB = 1, loopPh = -1;
+let st = 'paused';            // paused | watch | turn | gap
+let gapUntil = 0, gapThen = null, gapLbl = '', gapLast = -1;
+let prevT = null, ready = false, curSrc = '', pending = null, rep = 0;
+const smoothBad = {};
+let zoom = { z: 1, cx: .5, cy: .5, preset: 'full' };
+
+function fmt(t) { const s = t < 0 ? '−' : ''; t = Math.abs(t); const m = Math.floor(t / 60), x = (t - 60 * m).toFixed(2); return s + '0' + m + ':' + (x.length < 5 ? '0' + x : x) }
+function clip() { return CLIPS[M.clip] }
+function trackT() { return st === 'gap' ? loopA : clip().t0 + (v.currentTime || 0) }
+function isSmoothSrc() { return curSrc.indexOf('_s96') >= 0 }
+
+// ── счёт
+function countAt(t) {
+  for (const c of COUNTS) {
+    if (t >= c.from - 1e-6 && t < c.to) {
+      const x = (t - c.from) / c.beat, n = Math.floor(x + 1e-6), e = Math.floor(n / 8), k = n % 8 + 1;
+      return c.names[e] + ' · ' + k + (x - n >= .5 ? '-и' : '');
+    }
+  }
+  return 'без счёта';
+}
+function phaseAt(t) {
+  for (let i = M.phases.length - 1; i >= 0; i--) if (t >= M.phases[i][0] - 1e-6) return M.phases[i];
+  return M.phases[0];
+}
+
+// ── звук: щелчки счёта и метки (Web Audio)
+let AC = null;
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)() } catch (e) { AC = null } }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(f, dur, gain, type) {
+  if (!AC) return;
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+  o.type = type || 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+}
+function fireClicks(a, b) {
+  if (a == null || S.sound !== 'count' || b <= a || b - a > .5) return;
+  for (const c of COUNTS) {
+    if (b < c.from || a >= c.to) continue;
+    const n0 = Math.floor((a - c.from) / c.beat), n1 = Math.floor((b - c.from) / c.beat);
+    for (let n = n0 + 1; n <= n1; n++) { const tb = c.from + n * c.beat; if (tb >= c.from - 1e-6 && tb < c.to) tone(n % 8 === 0 ? 1560 : 1040, .05, n % 8 === 0 ? .32 : .2) }
+  }
+  for (const m of M.marks) if (m[0] > a && m[0] <= b) tone(520, .12, .35, 'triangle');
+}
+
+// ── видео: выбор файла (обычный / плавный 96 к/с, зеркало / из зала)
+function srcFor() {
+  const sm = S.smooth && S.rate < 1 && !smoothBad[M.clip];
+  return VBASE + (sm ? 'smooth/' : '') + M.clip + '_v3_gemini' + (S.mirror ? '_MIRROR' : '') + (sm ? '_s96' : '') + '.mp4';
+}
+function applySrc(t, play) {
+  const s = srcFor();
+  if (s === curSrc) return false;
+  curSrc = s; ready = false; $('loading').hidden = false; $('loading').textContent = 'Загрузка ролика…';
+  v.pause();
+  pending = { t: t, play: play };
+  v.src = s; v.load();
+  return true;
+}
+v.addEventListener('loadedmetadata', () => {
+  v.playbackRate = S.rate; v.muted = S.sound !== 'track';
+  const p = pending || { t: loopA, play: false }; pending = null;
+  seekTrack(p.t, () => {
+    ready = true; $('loading').hidden = true; fitVideo();
+    if (playing()) { v.playbackRate = S.rate; v.play().catch(() => { st = 'paused'; setPlayBtn() }) }
+  });
+});
+v.addEventListener('error', () => {
+  if (isSmoothSrc()) { smoothBad[M.clip] = true; const p = pending || { t: trackT(), play: st === 'watch' || st === 'turn' }; curSrc = ''; applySrc(p.t, p.play); return }
+  $('loading').hidden = false; $('loading').textContent = 'Ролик не загрузился: ' + curSrc.split('/').pop();
+});
+function seekTrack(t, cb) {
+  const d = v.duration || 1e9, ct = clamp(t - clip().t0, 0, d - .02);
+  prevT = null;
+  if (Math.abs(v.currentTime - ct) < .0005 && !v.seeking) { cb && cb(); return }
+  if (cb) { const h = () => { v.removeEventListener('seeked', h); cb() }; v.addEventListener('seeked', h) }
+  v.currentTime = ct;
+}
+
+// ── цикл: смотреть → (пауза) → ваш ход → (пауза) → …
+function playing() { return st === 'watch' || st === 'turn' }
+function begin(kind, from) {
+  st = kind; showCover(kind === 'turn'); setPlayBtn();
+  const t = from == null ? loopA : from;
+  seekTrack(t, () => {
+    if (st !== kind || !ready) return;
+    v.playbackRate = S.rate; v.muted = S.sound !== 'track';
+    v.play().catch(() => { st = 'paused'; setPlayBtn() });
+  });
+}
+function startGap(sec, label, then) {
+  v.pause(); st = 'gap'; gapUntil = performance.now() + sec * 1000; gapLbl = label; gapThen = then; gapLast = -1;
+  showCover(false); seekTrack(loopA); $('gap').hidden = false; $('gapLbl').textContent = label; setPlayBtn();
+}
+function endGap() { $('gap').hidden = true; $('camGap').hidden = true; const f = gapThen; gapThen = null; if (f) f() }
+function endRep() {
+  v.pause();
+  if (recording) { stopRecording(); st = 'paused'; setPlayBtn(); seekTrack(loopA); return }
+  const p = prog(M.id);
+  if (st === 'watch') { p.w++; rep++ } else if (st === 'turn') p.o++;
+  saveP(); renderCounts(); renderListItem(mi);
+  const shadow = S.mode === 'shadow';
+  const next = shadow && st === 'watch' ? 'turn' : 'watch';
+  const g = shadow ? Math.max(1, S.gap) : S.gap;
+  if (g <= 0) { begin(next, loopA); return }
+  startGap(g, next === 'turn' ? 'Ваш ход через' : (shadow ? 'Образец через' : 'Снова через'), () => begin(next, loopA));
+}
+function play() {
+  ensureAudio();
+  if (playing()) return;
+  if (st === 'gap') { endGap(); return }
+  const t = trackT();
+  begin('watch', t >= loopA && t < loopB - .05 ? t : loopA);
+}
+function pause() {
+  if (st === 'paused') return;
+  v.pause(); st = 'paused'; gapThen = null; $('gap').hidden = true; $('camGap').hidden = true; showCover(false); setPlayBtn();
+  if (recording) cancelRecording();
+}
+function toggle() { playing() || st === 'gap' ? pause() : play() }
+function setPlayBtn() { $('playBtn').textContent = playing() || st === 'gap' ? '❚❚ Пауза' : '▶ Играть' }
+function showCover(on) { $('cover').hidden = !on }
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (st === 'gap') {
+    const rem = gapUntil - now;
+    if (rem <= 0) endGap();
+    else {
+      const n = Math.ceil(rem / 1000);
+      $('gapNum').textContent = n; $('camGapNum').textContent = n;
+      if (n !== gapLast) { gapLast = n; if (countBeeps) tone(880, .09, .3) }
+    }
+  }
+  const t = trackT();
+  if (playing() && ready && !v.paused && !v.seeking) {
+    fireClicks(prevT, t);
+    if (t >= loopB - .003 || v.ended) { prevT = null; endRep() }
+    else prevT = t;
+  }
+  syncTake(t);
+  hud(t);
+  drawLane(t);
+}
+
+// ── HUD (текст меняется только при изменении — без лишней перерисовки)
+const txtCache = {};
+function setText(id, s) { if (txtCache[id] !== s) { txtCache[id] = s; $(id).textContent = s } }
+function hud(t) {
+  setText('cTime', fmt(t));
+  setText('cCnt', countAt(t));
+  const ph = phaseAt(t), hold = ph[4] === 'hold';
+  $('cHold').hidden = !hold;
+  setText('cPh', ph[2]); setText('cCue', ph[3]);
+  setText('cRep', 'повтор ' + rep + (S.rate !== 1 ? ' · ' + S.rate + '×' : ''));
+  if (st === 'turn') {
+    setText('covPh', ph[2]); setText('covD', ph[3]);
+    $('covBar').style.width = (100 * clamp((t - loopA) / (loopB - loopA), 0, 1)) + '%';
+  }
+}
+
+// ── шкала движения: фазы, удары, счёт, кривая скорости
+function refCurve(a, b) {
+  const m = window.MOTION && MOTION[M.clip]; if (!m) return null;
+  const pts = []; let mx = 0;
+  const i0 = Math.max(0, Math.floor((a - m.t0) * m.fps)), i1 = Math.min(m.e.length - 1, Math.ceil((b - m.t0) * m.fps));
+  for (let i = i0; i <= i1; i++) { const e = m.e[i]; pts.push([m.t0 + i / m.fps, e]); if (e > mx) mx = e }
+  return pts.map(p => [p[0], mx ? p[1] / mx : 0]);
+}
+let laneW = 0, laneH = 0, REF = null;
+function sizeLane() {
+  const r = laneC.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  laneW = r.width; laneH = r.height; laneC.width = Math.round(r.width * dpr); laneC.height = Math.round(r.height * dpr);
+  lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const L = { pad: 10, top: 20, curveB: 82, beatY: 92, phY: 98, phH: 20 };
+function tx(t) { return L.pad + (t - M.a) / (M.b - M.a) * (laneW - 2 * L.pad) }
+const COL = {};
+function C(n) { if (!COL[n]) COL[n] = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return COL[n] }
+function drawLane(t) {
+  const g = lctx, W = laneW, H = laneH;
+  if (!W) return;
+  g.clearRect(0, 0, W, H);
+  L.phY = H - 26; L.beatY = L.phY - 8; L.curveB = L.beatY - 8;
+  // петля
+  if (loopPh >= 0) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, tx(loopA), H); g.fillRect(tx(loopB), 0, W - tx(loopB), H) }
+  // кривая образца
+  if (REF && REF.length > 1) {
+    g.beginPath(); g.moveTo(tx(REF[0][0]), L.curveB);
+    for (const p of REF) g.lineTo(tx(p[0]), L.curveB - p[1] * (L.curveB - L.top));
+    g.lineTo(tx(REF[REF.length - 1][0]), L.curveB); g.closePath();
+    g.fillStyle = 'rgba(164,147,224,.18)'; g.fill();
+    g.beginPath(); REF.forEach((p, i) => { const x = tx(p[0]), y = L.curveB - p[1] * (L.curveB - L.top); i ? g.lineTo(x, y) : g.moveTo(x, y) });
+    g.strokeStyle = C('--spirit'); g.lineWidth = 1.6; g.stroke();
+  }
+  // кривая попытки
+  const tk = takeCurve();
+  if (tk) {
+    g.beginPath(); tk.forEach((p, i) => { const x = tx(p[0]), y = L.curveB - p[1] * (L.curveB - L.top); i ? g.lineTo(x, y) : g.moveTo(x, y) });
+    g.strokeStyle = C('--jade'); g.lineWidth = 2; g.stroke();
+  }
+  // счёт
+  g.font = '500 10px "JetBrains Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  for (const c of COUNTS) {
+    const n0 = Math.ceil((Math.max(M.a, c.from) - c.from) / c.beat - 1e-6), n1 = Math.floor((Math.min(M.b, c.to - 1e-6) - c.from) / c.beat);
+    for (let n = n0; n <= n1; n++) {
+      const x = tx(c.from + n * c.beat), k = n % 8 + 1;
+      g.fillStyle = k === 1 ? C('--jade') : C('--ink-3');
+      g.fillRect(x - .5, L.beatY - (k === 1 ? 7 : 4), 1, k === 1 ? 7 : 4);
+      g.fillText(String(k), x, L.beatY - 9);
+    }
+  }
+  // фазы
+  M.phases.forEach((p, i) => {
+    const x0 = tx(Math.max(p[0], M.a)), x1 = tx(Math.min(p[1], M.b)); if (x1 - x0 < 1) return;
+    const hold = p[4] === 'hold', still = p[4] === 'still', on = i === loopPh;
+    g.fillStyle = hold ? 'rgba(230,182,90,.22)' : still ? 'rgba(166,158,175,.12)' : 'rgba(237,231,220,.08)';
+    g.fillRect(x0 + 1, L.phY, x1 - x0 - 2, L.phH);
+    g.fillStyle = hold ? C('--gold') : C('--ink-3'); g.fillRect(x0 + 1, L.phY, 2, L.phH);
+    if (on) { g.strokeStyle = C('--ink'); g.lineWidth = 1; g.strokeRect(x0 + 1.5, L.phY + .5, x1 - x0 - 3, L.phH - 1) }
+    g.save(); g.beginPath(); g.rect(x0 + 5, L.phY, x1 - x0 - 8, L.phH); g.clip();
+    g.fillStyle = hold ? C('--gold') : C('--ink-2'); g.font = '500 11px "Golos Text", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(p[2], x0 + 6, L.phY + L.phH / 2); g.restore();
+  });
+  // метки звуков
+  g.textBaseline = 'middle'; g.font = '500 10px "Golos Text", sans-serif';
+  let lastX = -1e9;
+  for (const m of M.marks) {
+    if (m[0] < M.a || m[0] > M.b) continue;
+    const x = tx(m[0]);
+    g.strokeStyle = 'rgba(230,182,90,.35)'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, 14); g.lineTo(x, L.curveB); g.stroke(); g.setLineDash([]);
+    g.save(); g.translate(x, 8); g.rotate(Math.PI / 4); g.fillStyle = C('--gold'); g.fillRect(-3, -3, 6, 6); g.restore();
+    if (x - lastX > 60) { g.fillStyle = C('--gold'); g.textAlign = x > W - 80 ? 'right' : 'left'; g.fillText(m[1], x + (x > W - 80 ? -7 : 7), 8); lastX = x }
+  }
+  // курсор
+  const x = tx(clamp(t, M.a, M.b));
+  g.fillStyle = C('--ink'); g.fillRect(x - 1, 12, 2, H - 14);
+}
+function laneT(e) { const r = laneC.getBoundingClientRect(); return clamp(M.a + (e.clientX - r.left - L.pad) / (r.width - 2 * L.pad) * (M.b - M.a), M.a, M.b) }
+let laneDrag = false;
+laneC.addEventListener('pointerdown', e => {
+  laneDrag = true; laneC.setPointerCapture(e.pointerId);
+  const t = laneT(e);
+  if (t < loopA || t > loopB) setLoop(-1);
+  if (st === 'gap') { gapThen = null; $('gap').hidden = true; st = 'paused'; setPlayBtn() }
+  if (st === 'turn') { st = 'watch'; showCover(false) }
+  seekTrack(t);
+});
+laneC.addEventListener('pointermove', e => { if (laneDrag) seekTrack(laneT(e)) });
+laneC.addEventListener('pointerup', () => { laneDrag = false });
+
+// ── приближение и сдвиг ролика
+const PRESETS = { full: { z: 1, cx: .5, cy: .5 }, upper: { z: 1.6, cx: .5, cy: .33 }, lower: { z: 1.6, cx: .5, cy: .58 } };
+function fitVideo() {
+  const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
+  const s0 = Math.max(W / 1920, H / 1080), Vw = 1920 * s0, Vh = 1080 * s0, z = zoom.z;
+  const hw = W / (2 * Vw * z), hh = H / (2 * Vh * z);
+  zoom.cx = hw >= .5 ? .5 : clamp(zoom.cx, hw, 1 - hw);
+  zoom.cy = hh >= .5 ? .5 : clamp(zoom.cy, hh, 1 - hh);
+  v.style.width = Vw + 'px'; v.style.height = Vh + 'px';
+  v.style.transform = 'translate(' + (W / 2 - zoom.cx * Vw * z) + 'px,' + (H / 2 - zoom.cy * Vh * z) + 'px) scale(' + z + ')';
+  stage._s0 = s0;
+  // Без приближения вертикальный жест пальцем прокручивает страницу; приближенный кадр двигается пальцем во все стороны.
+  stage.style.touchAction = z > 1.01 ? 'none' : 'pan-y';
+  stage.classList.toggle('z1', z <= 1.01 && Math.abs(H - Vh) < 2);
+}
+function setPreset(name) {
+  const p = PRESETS[name]; zoom = { z: p.z, cx: p.cx, cy: p.cy, preset: name }; fitVideo(); segOn('segZoom', name);
+}
+function zoomAt(f, px, py) {
+  const W = stage.clientWidth, H = stage.clientHeight, s0 = stage._s0 || W / 1920, Vw = 1920 * s0, Vh = 1080 * s0;
+  const u = zoom.cx + (px - W / 2) / (Vw * zoom.z), w = zoom.cy + (py - H / 2) / (Vh * zoom.z);
+  const z = clamp(zoom.z * f, 1, 4);
+  zoom.cx = u - (px - W / 2) / (Vw * z); zoom.cy = w - (py - H / 2) / (Vh * z); zoom.z = z; zoom.preset = '';
+  fitVideo(); segOn('segZoom', '');
+}
+const ptrs = new Map(); let pinch0 = null, tapStart = null, tapTimer = 0;
+stage.addEventListener('pointerdown', e => {
+  stage.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); stage.classList.add('drag');
+  tapStart = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]) }
+});
+stage.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const old = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 6) tapStart = null;
+  const r = stage.getBoundingClientRect();
+  if (ptrs.size === 2 && pinch0) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomAt(d / pinch0, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); pinch0 = d; return;
+  }
+  if (zoom.z <= 1) return;
+  const s0 = stage._s0 || 1;
+  zoom.cx -= (e.clientX - old[0]) / (1920 * s0 * zoom.z); zoom.cy -= (e.clientY - old[1]) / (1080 * s0 * zoom.z); zoom.preset = '';
+  fitVideo(); segOn('segZoom', '');
+});
+const ptrEnd = e => {
+  const wasTap = e.type === 'pointerup' && tapStart && ptrs.size === 1 && performance.now() - tapStart.t < 350;
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null; if (!ptrs.size) stage.classList.remove('drag');
+  tapStart = null;
+  // Одно касание — играть / пауза (с задержкой, чтобы двойной щелчок успел её отменить).
+  if (wasTap) { clearTimeout(tapTimer); tapTimer = setTimeout(toggle, 260) }
+};
+stage.addEventListener('pointerup', ptrEnd); stage.addEventListener('pointercancel', ptrEnd);
+stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top) }, { passive: false });
+stage.addEventListener('dblclick', e => {
+  clearTimeout(tapTimer);
+  const r = stage.getBoundingClientRect();
+  if (zoom.z > 1.05) setPreset('full'); else zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+});
+new ResizeObserver(() => { fitVideo(); sizeLane() }).observe(stage);
+new ResizeObserver(() => sizeLane()).observe(laneC);
+
+// ── сегментные переключатели
+function seg(id, items, cur, on) {
+  const el = $(id); el.innerHTML = '';
+  items.forEach(([val, label, title]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = String(val);
+    if (title) b.title = title;
+    b.addEventListener('click', () => on(val));
+    el.appendChild(b);
+  });
+  segOn(id, cur);
+}
+function segOn(id, val) { for (const b of $(id).children) { const on = b.dataset.v === String(val); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) } }
+
+function setRate(r) {
+  S.rate = r; saveS(); segOn('segRate', r);
+  v.playbackRate = r;
+  if (!applySrc(trackT(), playing())) v.playbackRate = r;
+}
+function setMirror(m) {
+  if (m !== S.mirror) zoom.cx = 1 - zoom.cx;
+  S.mirror = m; saveS(); segOn('segView', m ? 'm' : 'h'); sideHint();
+  applySrc(trackT(), playing()); fitVideo();
+}
+function sideHint() { $('cSide').textContent = S.mirror ? 'Как в зеркале: его левая рука слева, как у вас' : 'Из зала: его левая рука справа на экране' }
+function setMode(m) { S.mode = m; saveS(); segOn('segMode', m) }
+function setGap(g) { S.gap = g; saveS(); segOn('segGap', g) }
+function setSound(s) { S.sound = s; saveS(); segOn('segSound', s); v.muted = s !== 'track'; ensureAudio() }
+
+seg('segRate', [[0.25, '0.25×'], [0.5, '0.5×'], [0.75, '0.75×'], [1, '1×']], S.rate, setRate);
+seg('segView', [['m', 'Как в зеркале', 'Зеркальный ролик: повторять, стоя лицом к экрану'], ['h', 'Из зала', 'Как видит зритель']], S.mirror ? 'm' : 'h', x => setMirror(x === 'm'));
+seg('segZoom', [['full', 'Всё тело'], ['upper', 'Корпус и руки'], ['lower', 'Ноги']], 'full', setPreset);
+seg('segMode', [['loop', 'По кругу', 'Образец повторяется без конца'], ['shadow', 'Смотрю — повторяю', 'Образец, затем ваш ход под тот же звук']], S.mode, setMode);
+seg('segGap', [[0, '0'], [1, '1 с'], [2, '2 с'], [3, '3 с']], S.gap, setGap);
+seg('segSound', [['track', 'Трек', 'Звук ролика: трек со счётом'], ['count', 'Щелчки', 'Щелчки на каждую долю и метки ударов — удобно в замедлении'], ['off', 'Тихо']], S.sound, setSound);
+seg('segSelf', [['bad', 'не выходит'], ['jerky', 'рывками'], ['smooth', 'плавно']], '', s => {
+  const p = prog(M.id); p.s = p.s === s ? '' : s; saveP(); renderSelf(); renderListItem(mi);
+});
+$('smoothChk').checked = S.smooth;
+$('smoothChk').addEventListener('change', e => { S.smooth = e.target.checked; saveS(); applySrc(trackT(), playing()) });
+sideHint();
+
+// ── шаг по кадрам
+function step(dir) {
+  pause();
+  const fps = isSmoothSrc() ? FPS_SMOOTH : FPS_SRC;
+  seekTrack(clamp(trackT() + dir / fps, M.a, M.b));
+}
+$('stepB').addEventListener('click', () => step(-1));
+$('stepF').addEventListener('click', () => step(1));
+$('playBtn').addEventListener('click', toggle);
+
+// ── фазы: крутить только одну
+function setLoop(i) {
+  loopPh = i;
+  if (i < 0) { loopA = M.a; loopB = M.b }
+  else { const p = M.phases[i]; loopA = clamp(p[0] - .2, M.a, M.b); loopB = clamp(p[1] + .2, M.a, M.b); if (loopB - loopA < .4) loopB = Math.min(M.b, loopA + .4) }
+  for (const b of $('phaseChips').querySelectorAll('.pchip')) b.classList.toggle('on', Number(b.dataset.i) === i);
+}
+function renderPhaseChips() {
+  const el = $('phaseChips'); el.innerHTML = '<span class="lab">крутить:</span>';
+  const mk = (i, label, hold) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pchip' + (hold ? ' hold' : ''); b.dataset.i = i; b.textContent = label;
+    b.addEventListener('click', () => { setLoop(i); ensureAudio(); begin('watch', loopA) });
+    el.appendChild(b);
+  };
+  mk(-1, 'Всё движение');
+  M.phases.forEach((p, i) => mk(i, p[2], p[4] === 'hold'));
+}
+
+// ── список движений
+function renderList() {
+  const nav = $('list'), sel = $('pickSel'); nav.innerHTML = ''; sel.innerHTML = '';
+  let ep = null, og = null;
+  MOVES.forEach((m, i) => {
+    if (m.ep !== ep) {
+      ep = m.ep;
+      const h = document.createElement('div'); h.className = 'grp'; h.textContent = ep; nav.appendChild(h);
+      og = document.createElement('optgroup'); og.label = ep; sel.appendChild(og);
+    }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.id = 'it-' + i;
+    b.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="t"></span><span class="r"></span>';
+    b.querySelector('.t').textContent = m.title;
+    b.addEventListener('click', () => selectMove(i, true));
+    nav.appendChild(b);
+    const o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ' + m.title; og.appendChild(o);
+    renderListItem(i);
+  });
+  sel.addEventListener('change', () => selectMove(Number(sel.value), true));
+}
+function renderListItem(i) {
+  const b = $('it-' + i); if (!b) return;
+  const p = P[MOVES[i].id] || { w: 0, o: 0, s: '' }, n = p.w + p.o;
+  b.querySelector('.r').innerHTML = (n ? n + '×' : '') + '<span class="dot ' + (p.s || '') + '"></span>';
+  b.classList.toggle('on', i === mi);
+}
+function renderCounts() { const p = prog(M.id); $('cnts').textContent = 'смотрели ' + p.w + ' · сами ' + p.o }
+function renderSelf() { const p = prog(M.id); for (const b of $('segSelf').children) { const on = b.dataset.v === p.s; b.className = on ? 'on ' + p.s : '' } }
+
+function li(ul, items) { const el = $(ul); el.innerHTML = ''; items.forEach(h => { const x = document.createElement('li'); x.textContent = h; el.appendChild(x) }) }
+function renderDetail() {
+  const dl = $('dPh'); dl.innerHTML = '';
+  M.phases.forEach((p, i) => {
+    const dt = document.createElement('dt'), bt = document.createElement('button');
+    const sec = x => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
+    bt.type = 'button'; bt.textContent = sec(p[0]) + '–' + sec(p[1]); bt.title = 'Крутить эту фазу';
+    bt.addEventListener('click', () => { setLoop(i); ensureAudio(); begin('watch', loopA) });
+    dt.appendChild(bt);
+    const dd = document.createElement('dd'); if (p[4] === 'hold') dd.className = 'hold';
+    const b = document.createElement('b'); b.textContent = p[2] + '. '; dd.appendChild(b); dd.appendChild(document.createTextNode(p[3]));
+    dl.appendChild(dt); dl.appendChild(dd);
+  });
+  li('dSm', M.smooth); li('dEr', M.errors); li('dVi', M.video); li('dDr', M.drill);
+  $('cVid').hidden = !M.video.length;
+}
+
+function selectMove(i, user) {
+  if (recording) cancelRecording();
+  const wasPlaying = playing() || st === 'gap';
+  v.pause(); st = 'paused'; gapThen = null; $('gap').hidden = true; showCover(false);
+  mi = clamp(i, 0, MOVES.length - 1); M = MOVES[mi]; rep = 0;
+  setLoop(-1); REF = refCurve(M.a, M.b);
+  $('mNum').textContent = mi + 1;
+  $('mEp').textContent = M.ep + ' · ' + fmt(M.a) + '–' + fmt(M.b) + ' · ' + M.where;
+  $('mTitle').textContent = M.title;
+  $('pickSel').value = mi;
+  document.title = (mi + 1) + '. ' + M.title + ' — тренажёр движений';
+  for (let k = 0; k < MOVES.length; k++) { const b = $('it-' + k); if (b) b.classList.toggle('on', k === mi) }
+  const it = $('it-' + mi); if (it && user) it.scrollIntoView({ block: 'nearest' });
+  renderPhaseChips(); setLoop(-1); renderDetail(); renderCounts(); renderSelf(); updateTakeUI();
+  setPreset(M.zoom || 'full');
+  if (location.hash !== '#' + M.id) history.replaceState(null, '', '#' + M.id);
+  if (!applySrc(M.a, false)) seekTrack(M.a);
+  if (wasPlaying && user) { st = 'paused'; play() }
+  setPlayBtn();
+}
+$('prevM').addEventListener('click', () => selectMove(mi - 1, true));
+$('nextM').addEventListener('click', () => selectMove(mi + 1, true));
+$('prevM2').addEventListener('click', () => selectMove(mi - 1, true));
+$('nextM2').addEventListener('click', () => selectMove(mi + 1, true));
+
+// ── правила и порядок работы
+(function () {
+  const pr = $('pr');
+  PRINCIPLES.forEach(([h, t]) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = h; d.appendChild(b); d.appendChild(document.createTextNode(t)); pr.appendChild(d) });
+  for (const id of ['dOrd', 'hOrd']) {
+    const ol = $(id);
+    DRILL.forEach(([h, t]) => { const x = document.createElement('li'); const b = document.createElement('b'); b.textContent = h + '. '; x.appendChild(b); x.appendChild(document.createTextNode(t)); ol.appendChild(x) });
+  }
+})();
+$('helpBtn').addEventListener('click', () => { const d = $('help'); if (d.showModal) d.showModal(); else d.setAttribute('open', '') });
+
+// ── клавиши
+document.addEventListener('keydown', e => {
+  if (e.target.closest('select, input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($('help').open) return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); toggle() }
+  else if (k === 'ArrowLeft') { e.preventDefault(); step(-1) }
+  else if (k === 'ArrowRight') { e.preventDefault(); step(1) }
+  else if (k === 'ArrowUp' || k === 'ArrowDown') {
+    e.preventDefault(); const R = [0.25, 0.5, 0.75, 1], i = R.indexOf(S.rate);
+    setRate(R[clamp(i + (k === 'ArrowUp' ? 1 : -1), 0, R.length - 1)]);
+  }
+  else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') setMirror(!S.mirror);
+  else if (k === 'r' || k === 'R' || k === 'к' || k === 'К') setMode(S.mode === 'loop' ? 'shadow' : 'loop');
+  else if (k === 'n' || k === 'N' || k === 'т' || k === 'Т' || k === 'PageDown') selectMove(mi + 1, true);
+  else if (k === 'p' || k === 'P' || k === 'з' || k === 'З' || k === 'PageUp') selectMove(mi - 1, true);
+});
+
+// ═════════════ Камера: вы рядом с образцом, запись попытки и сравнение
+const cam = $('cam'), takeV = $('take'), liveC = $('live'), live = liveC.getContext('2d');
+let camStream = null, camOn = false, recorder = null, chunks = [], recording = false, recSamples = [], recInfo = null, take = null, camView = 'live', countBeeps = false;
+const DW = 80, DH = 45, dc = document.createElement('canvas'); dc.width = DW; dc.height = DH;
+const dctx = dc.getContext('2d', { willReadFrequently: true });
+let lastG = null, liveBuf = [];
+
+$('camBtn').addEventListener('click', () => camOn ? camStop() : camStart());
+$('camOff').addEventListener('click', camStop);
+async function camStart() {
+  ensureAudio();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camMsg('Этот браузер не даёт доступ к камере. Нужен Chrome, Edge или Safari и адрес https.'); return }
+  $('camPanel').hidden = false; $('duo').classList.add('cam-on'); $('stats').textContent = 'Включаю камеру…';
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) {
+    camMsg(e && e.name === 'NotAllowedError' ? 'Доступ к камере запрещён. Разрешите его в адресной строке браузера и нажмите кнопку ещё раз.' : 'Камера недоступна: ' + (e && e.message || e));
+    return;
+  }
+  cam.srcObject = camStream; camOn = true; lastG = null; liveBuf = [];
+  try { await cam.play() } catch (e) {}
+  $('camBtn').textContent = 'Камера: выключить'; $('stats').textContent = '';
+  setCamView('live'); measureLoop(); fitVideo(); sizeLane(); sizeLive();
+}
+function camStop() {
+  if (recording) cancelRecording();
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null; camOn = false; cam.srcObject = null;
+  $('camPanel').hidden = true; $('duo').classList.remove('cam-on'); $('camBtn').textContent = 'Камера: я рядом с образцом';
+  takeV.pause(); fitVideo(); sizeLane();
+}
+function camMsg(s) { $('camPanel').hidden = false; $('duo').classList.add('cam-on'); $('stats').textContent = s }
+function setCamView(w) {
+  camView = w;
+  cam.hidden = w !== 'live'; takeV.hidden = w !== 'take';
+  $('camTag').textContent = w === 'live' ? 'ВЫ · вживую' : 'ВАША ПОПЫТКА · ' + (take ? take.rate + '×' : '');
+  $('viewBtn').textContent = w === 'live' ? 'Сравнить с образцом' : 'Камера вживую';
+  if (w === 'live') takeV.pause();
+}
+$('viewBtn').addEventListener('click', () => {
+  if (camView === 'live') { if (take && take.moveId === M.id) { setCamView('take'); setLoopToTake(); if (!playing()) play() } }
+  else setCamView('live');
+});
+function setLoopToTake() { if (take && (loopA < take.A - .01 || loopB > take.B + .01)) setLoop(-1) }
+
+// Скорость движения в кадре камеры: средняя разница яркости соседних кадров (как кривая образца).
+function measureLoop() {
+  if (!camOn) return;
+  if (cam.requestVideoFrameCallback) cam.requestVideoFrameCallback(() => { measure(); measureLoop() });
+  else requestAnimationFrame(() => { measure(); measureLoop() });
+}
+function measure() {
+  if (cam.readyState < 2) return;
+  dctx.drawImage(cam, 0, 0, DW, DH);
+  const d = dctx.getImageData(0, 0, DW, DH).data, n = DW * DH, g = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = .299 * d[j] + .587 * d[j + 1] + .114 * d[j + 2];
+  if (lastG) {
+    let s = 0; for (let i = 0; i < n; i++) { const x = Math.abs(g[i] - lastG[i]); if (x > 14) s += x }
+    const e = s / n, now = performance.now();
+    liveBuf.push([now, e]); while (liveBuf.length && now - liveBuf[0][0] > 6000) liveBuf.shift();
+    if (recording && playing()) recSamples.push([trackT(), e]);
+    drawLive(now);
+  }
+  lastG = g;
+}
+function sizeLive() { const r = liveC.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; liveC.width = Math.round(r.width * dpr); liveC.height = Math.round(r.height * dpr); live.setTransform(dpr, 0, 0, dpr, 0, 0) }
+new ResizeObserver(sizeLive).observe(liveC);
+function drawLive(now) {
+  const r = liveC.getBoundingClientRect(), W = r.width, H = r.height; if (!W) return;
+  live.clearRect(0, 0, W, H);
+  let mx = 3; for (const p of liveBuf) if (p[1] > mx) mx = p[1];
+  live.beginPath();
+  liveBuf.forEach((p, i) => { const x = W - (now - p[0]) / 6000 * W, y = H - 4 - p[1] / mx * (H - 10); i ? live.lineTo(x, y) : live.moveTo(x, y) });
+  live.strokeStyle = '#5BB39A'; live.lineWidth = 1.6; live.stroke();
+  live.fillStyle = '#6F6878'; live.font = '500 10px "Golos Text", sans-serif'; live.textAlign = 'left'; live.textBaseline = 'top';
+  live.fillText('ваша скорость, 6 с · зубцы — рывки, провалы — остановки', 6, 4);
+}
+
+// Запись: отсчёт 3-2-1, образец идёт один раз — делать вместе с ним.
+function pickMime() {
+  const c = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  for (const m of c) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+$('recBtn').addEventListener('click', () => {
+  if (!camOn) return;
+  if (!window.MediaRecorder) { $('stats').textContent = 'Этот браузер не умеет записывать видео с камеры.'; return }
+  if (recording) { cancelRecording(); pause(); return }
+  ensureAudio(); pause(); setCamView('live');
+  countBeeps = true; $('camGap').hidden = false;
+  startGap(3, 'Запись через', () => {
+    countBeeps = false;
+    chunks = []; recSamples = [];
+    const mime = pickMime();
+    try { recorder = new MediaRecorder(camStream, mime ? { mimeType: mime, videoBitsPerSecond: 4e6 } : undefined) }
+    catch (e) { $('stats').textContent = 'Запись не запустилась: ' + e.message; return }
+    recorder.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data) };
+    recorder.onstop = onRecStop;
+    recInfo = { A: loopA, B: loopB, rate: S.rate, moveId: M.id, mime: recorder.mimeType || mime || 'video/webm' };
+    recorder.start(); recording = true; $('recTag').hidden = false; $('recBtn').textContent = '■ Остановить';
+    // Образец стартует чуть позже записи (перемотка, запуск): запомнить сдвиг, чтобы сравнение шло вровень.
+    const info = recInfo, rec0 = performance.now(); info.off = 0;
+    v.addEventListener('playing', () => { info.off = (performance.now() - rec0) / 1000 }, { once: true });
+    begin('watch', loopA);
+  });
+});
+function stopRecording() { recording = false; $('recTag').hidden = true; $('recBtn').textContent = '● Записать попытку'; if (recorder && recorder.state !== 'inactive') recorder.stop() }
+function cancelRecording() { if (recorder) recorder.onstop = null; stopRecording(); countBeeps = false; recInfo = null; $('stats').textContent = 'Запись отменена.' }
+function onRecStop() {
+  if (!recInfo) return;
+  const blob = new Blob(chunks, { type: recInfo.mime.split(';')[0] });
+  if (take && take.url) URL.revokeObjectURL(take.url);
+  take = Object.assign({}, recInfo, { url: URL.createObjectURL(blob), samples: recSamples.slice(), curve: null });
+  take.curve = buildTakeCurve(take);
+  takeV.src = take.url; takeV.load();
+  const ext = recInfo.mime.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+  const a = $('dlBtn'); a.href = take.url; a.download = 'попытка_' + (mi + 1) + '_' + M.id + '_' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.' + ext; a.hidden = false;
+  recInfo = null;
+  updateTakeUI(); setCamView('take'); setLoopToTake();
+  st = 'paused'; play();
+}
+// MediaRecorder пишет webm без длительности — узнать её, перемотав в конец.
+takeV.addEventListener('loadedmetadata', () => {
+  if (takeV.duration === Infinity) {
+    const f = () => { takeV.removeEventListener('timeupdate', f); takeV.currentTime = 0 };
+    takeV.addEventListener('timeupdate', f); takeV.currentTime = 1e101;
+  }
+});
+function syncTake(t) {
+  if (!take || camView !== 'take' || take.moveId !== M.id || takeV.readyState < 2) return;
+  const tau = (take.off || 0) + (t - take.A) / take.rate;
+  const dur = isFinite(takeV.duration) ? takeV.duration : (take.B - take.A) / take.rate;
+  if (playing() && !v.paused && tau >= 0 && tau <= dur) {
+    const r = S.rate / take.rate; if (Math.abs(takeV.playbackRate - r) > .001) takeV.playbackRate = r;
+    if (takeV.paused) takeV.play().catch(() => {});
+    if (Math.abs(takeV.currentTime - tau) > .15) takeV.currentTime = tau;
+  } else {
+    if (!takeV.paused) takeV.pause();
+    const c = clamp(tau, 0, dur);
+    if (Math.abs(takeV.currentTime - c) > .04 && !takeV.seeking) takeV.currentTime = c;
+  }
+}
+// Кривая попытки на сетке 24 к/с, сглаженная и нормированная к своему максимуму.
+function buildTakeCurve(tk) {
+  const s = tk.samples; if (s.length < 5) return null;
+  const n = Math.max(2, Math.round((tk.B - tk.A) * 24)), bins = new Array(n + 1).fill(0), cnt = new Array(n + 1).fill(0);
+  for (const [t, e] of s) { const i = Math.round((t - tk.A) * 24); if (i >= 0 && i <= n) { bins[i] += e; cnt[i]++ } }
+  let last = 0; const raw = bins.map((b, i) => cnt[i] ? (last = b / cnt[i]) : last);
+  const sm = raw.map((x, i) => (raw[Math.max(0, i - 1)] + x + raw[Math.min(n, i + 1)]) / 3);
+  const mx = Math.max(...sm) || 1;
+  return sm.map((x, i) => [tk.A + i / 24, x / mx]);
+}
+function takeCurve() { return take && take.moveId === M.id && take.curve ? take.curve : null }
+// Пики скорости с заметной высотой: лишние пики по сравнению с образцом — рывки.
+function peaks(c) {
+  if (!c || c.length < 3) return 0;
+  const y = c.map(p => p[1]); let k = 0;
+  for (let i = 1; i < y.length - 1; i++) {
+    if (!(y[i] > y[i - 1] && y[i] >= y[i + 1]) || y[i] < .12) continue;
+    let l = y[i], j = i; while (j > 0 && y[j - 1] <= y[i]) { j--; l = Math.min(l, y[j]) }
+    let r = y[i]; j = i; while (j < y.length - 1 && y[j + 1] <= y[i]) { j++; r = Math.min(r, y[j]) }
+    if (y[i] - Math.max(l, r) >= .2) k++;
+  }
+  return k;
+}
+function stops(c, ref) {
+  if (!c || !ref) return 0;
+  let k = 0, run = 0;
+  for (const p of c) {
+    const i = ref.findIndex(q => q[0] >= p[0] - 1e-6), rv = i >= 0 ? ref[i][1] : 0;
+    if (p[1] < .08 && rv > .3) { run++; if (run === 6) k++ } else run = 0;
+  }
+  return k;
+}
+function updateTakeUI() {
+  const ok = !!(take && take.moveId === M.id);
+  $('viewBtn').disabled = !ok; $('dlBtn').hidden = !ok; $('legTake').hidden = !ok;
+  if (!ok) { if (camView === 'take') setCamView('live'); if (camOn && !recording) $('stats').textContent = take ? 'Попытка записана для другого движения. Запишите новую.' : ''; return }
+  const ref = refCurve(take.A, take.B), pu = peaks(take.curve), pr = peaks(ref), sp = stops(take.curve, ref);
+  $('stats').innerHTML = 'Пиков скорости: <b>' + pu + '</b> у вас, <b>' + pr + '</b> у образца' +
+    (pu > pr ? ' — лишние пики похожи на рывки.' : ' — лишних пиков нет.') +
+    (sp ? ' Остановок там, где образец движется: <b>' + sp + '</b>.' : '') +
+    ' Оценка грубая: по изменению картинки, а не по суставам.';
+}
+
+window.addEventListener('hashchange', () => {
+  const k = MOVES.findIndex(m => m.id === location.hash.replace('#', ''));
+  if (k >= 0 && k !== mi) selectMove(k, true);
+});
+
+// ── старт
+renderList();
+const h = location.hash.replace('#', ''), hi = MOVES.findIndex(m => m.id === h);
+selectMove(hi >= 0 ? hi : 0, false);
+sizeLane();
+requestAnimationFrame(tick);
+window.__trainer = { get state() { return { st, mi, id: M.id, loopA, loopB, t: trackT(), src: curSrc, ready, rate: S.rate } }, selectMove, play, pause };
+})();
+</script>
+</body>
+</html>
