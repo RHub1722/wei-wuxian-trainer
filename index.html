@@ -414,7 +414,7 @@ v.addEventListener('loadedmetadata', () => {
   const p = pending || { t: loopA, play: false }; pending = null;
   seekTrack(p.t, () => {
     ready = true; $('loading').hidden = true; fitVideo();
-    if (playing()) { v.playbackRate = S.rate; v.play().catch(() => { st = 'paused'; setPlayBtn() }) }
+    if (playing()) { v.playbackRate = S.rate; safePlay() }
   });
 });
 v.addEventListener('error', () => {
@@ -437,7 +437,14 @@ function begin(kind, from) {
   seekTrack(t, () => {
     if (st !== kind || !ready) return;
     v.playbackRate = S.rate; v.muted = S.sound !== 'track';
-    v.play().catch(() => { st = 'paused'; setPlayBtn() });
+    safePlay();
+  });
+}
+// Браузер может запретить звук без нажатия (например, после долгой паузы) — тогда играть без звука, а не вставать.
+function safePlay() {
+  v.play().catch(err => {
+    if (err && err.name === 'NotAllowedError' && !v.muted) { v.muted = true; v.play().catch(() => { st = 'paused'; setPlayBtn() }) }
+    else if (!err || err.name !== 'AbortError') { st = 'paused'; setPlayBtn() }
   });
 }
 function startGap(sec, label, then) {
@@ -459,6 +466,7 @@ function endRep() {
 }
 function play() {
   ensureAudio();
+  v.muted = S.sound !== 'track';
   if (playing()) return;
   if (st === 'gap') { endGap(); return }
   const t = trackT();
