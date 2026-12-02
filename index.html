@@ -7,6 +7,8 @@
 <meta name="description" content="Тренажёр движений номера «Зов Старейшины Илина»: одно движение по кругу, замедление, зеркало, разбор плавности, камера и сравнение с образцом.">
 <!-- Папка с роликами относительно страницы. В проекте — ../video/, на GitHub Pages tools/publish_trainer.sh меняет на video/. -->
 <meta name="video-base" content="video/">
+<!-- Подсказки всего номера (CUES) из общих данных v3; на Pages скрипт публикации кладёт файл рядом и меняет путь. -->
+<meta name="v3-data" content="v3_data.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
@@ -89,9 +91,14 @@ button { cursor: pointer }
 .lane canvas { display: block; width: 100%; height: 124px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; touch-action: none }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-3); margin-top: 6px }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.chips:first-child { margin-top: 10px }
 .pchip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--ink-2) }
 .pchip.hold { border-style: dashed }
+.pchip.own { border-color: color-mix(in srgb, var(--jade) 55%, var(--line)); color: var(--jade) }
+.chips .info { font-family: var(--f-mono); font-size: 12px; color: var(--jade); align-self: center; margin-left: 4px }
+.now { margin-top: 10px; font-size: 13px; color: var(--ink-2) }
+.now button { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; margin-left: 6px; color: var(--ink); font-size: 13px }
 .pchip.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
 .chips .lab { font-size: 12px; color: var(--ink-3); align-self: center; margin-right: 4px }
 
@@ -265,7 +272,8 @@ dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-rad
       <span><i style="background:var(--gold);height:8px;width:8px;transform:rotate(45deg)"></i>звук трека</span>
       <span id="cSide" style="color:var(--ink-2)"></span>
     </div>
-    <div class="chips" id="phaseChips"></div>
+    <div id="phaseChips"></div>
+    <div class="now" id="nowMove" hidden></div>
 
     <div class="ctrls main">
       <button class="play" id="playBtn" type="button">▶ Играть</button>
@@ -308,6 +316,7 @@ dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-rad
 <dialog id="help">
   <h2>Как заниматься</h2>
   <p>Выберите движение слева (на телефоне — в списке сверху). Оно крутится по кругу. Щёлкните по фазе под шкалой, чтобы крутить только её — например, один замах.</p>
+  <p>Первый пункт списка — <b>весь номер</b> одним роликом, 75 с. Там можно крутить эпизод, готовую арку примерно на 15 с или свою петлю: «начало здесь», «конец здесь», «15 с отсюда». Края петли на шкале можно тянуть. Кнопка «отдельно» открывает движение, которое идёт сейчас, с подробным разбором.</p>
   <h3>Порядок работы с движением</h3>
   <ol class="order" id="hOrd"></ol>
   <h3>Кривая скорости</h3>
@@ -327,6 +336,14 @@ dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-rad
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const VBASE = (document.querySelector('meta[name="video-base"]') || {}).content || '../video/';
+// Подсказки всего номера (CUES) — из общих данных v3; если файл не загрузился, берутся фазы эпизодов.
+(function () {
+  const m = document.querySelector('meta[name="v3-data"]'); if (!m || !m.content) return;
+  const s = document.createElement('script'); s.src = m.content; s.onerror = () => s.remove(); document.head.appendChild(s);
+})();
+// Номер движения в списке: «весь номер» без номера, остальные 1…25.
+const NUM = i => MOVES[i].full ? '' : String(MOVES[0].full ? i : i + 1);
+const fmtS = x => { const m = Math.floor(x / 60), s = Math.round((x - 60 * m) * 100) / 100; return m + ':' + (s < 10 ? '0' : '') + s };
 const FPS_SRC = 24, FPS_SMOOTH = 96;
 
 // ── хранилище: настройки и прогресс по движениям (только в этом браузере)
@@ -345,7 +362,7 @@ const v = $('v'), stage = $('stage'), laneC = $('lane'), lctx = laneC.getContext
 
 // ── состояние
 let mi = 0, M = MOVES[0];
-let loopA = 0, loopB = 1, loopPh = -1;
+let loopA = 0, loopB = 1, loopPh = -1, loopKey = 'all', nowIdx = -2;
 let st = 'paused';            // paused | watch | turn | gap
 let gapUntil = 0, gapThen = null, gapLbl = '', gapLast = -1;
 let prevT = null, ready = false, curSrc = '', pending = null, rep = 0;
@@ -509,12 +526,16 @@ function setText(id, s) { if (txtCache[id] !== s) { txtCache[id] = s; $(id).text
 function hud(t) {
   setText('cTime', fmt(t));
   setText('cCnt', countAt(t));
-  const ph = phaseAt(t), hold = ph[4] === 'hold';
+  const ph = phaseAt(t);
+  let cue = ph[3], hold = ph[4] === 'hold';
+  // Весь номер: подсказка момента из общих данных v3 (CUES), как на страницах «Маршрут» и «Пластика».
+  if (M.full && window.CUES) { const c = CUES.find(c => t >= c[0] && t < c[1]); if (c) { cue = c[2]; hold = c[3] === 'pose' } }
   $('cHold').hidden = !hold;
-  setText('cPh', ph[2]); setText('cCue', ph[3]);
+  setText('cPh', ph[2]); setText('cCue', cue);
   setText('cRep', 'повтор ' + rep + (S.rate !== 1 ? ' · ' + S.rate + '×' : ''));
+  renderNow(t);
   if (st === 'turn') {
-    setText('covPh', ph[2]); setText('covD', ph[3]);
+    setText('covPh', ph[2]); setText('covD', cue);
     $('covBar').style.width = (100 * clamp((t - loopA) / (loopB - loopA), 0, 1)) + '%';
   }
 }
@@ -543,7 +564,7 @@ function drawLane(t) {
   g.clearRect(0, 0, W, H);
   L.phY = H - 26; L.beatY = L.phY - 8; L.curveB = L.beatY - 8;
   // петля
-  if (loopPh >= 0) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, tx(loopA), H); g.fillRect(tx(loopB), 0, W - tx(loopB), H) }
+  if (loopKey !== 'all') { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, 0, tx(loopA), H); g.fillRect(tx(loopB), 0, W - tx(loopB), H) }
   // кривая образца
   if (REF && REF.length > 1) {
     g.beginPath(); g.moveTo(tx(REF[0][0]), L.curveB);
@@ -561,13 +582,16 @@ function drawLane(t) {
   }
   // счёт
   g.font = '500 10px "JetBrains Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const pxs = (W - 2 * L.pad) / (M.b - M.a);
   for (const c of COUNTS) {
     const n0 = Math.ceil((Math.max(M.a, c.from) - c.from) / c.beat - 1e-6), n1 = Math.floor((Math.min(M.b, c.to - 1e-6) - c.from) / c.beat);
+    const dense = pxs * c.beat < 12;   // весь номер на узкой шкале: подписывать только начала восьмёрок
     for (let n = n0; n <= n1; n++) {
       const x = tx(c.from + n * c.beat), k = n % 8 + 1;
+      if (dense && k !== 1) { if (pxs * c.beat >= 4) { g.fillStyle = C('--ink-3'); g.fillRect(x - .5, L.beatY - 3, 1, 3) } continue }
       g.fillStyle = k === 1 ? C('--jade') : C('--ink-3');
       g.fillRect(x - .5, L.beatY - (k === 1 ? 7 : 4), 1, k === 1 ? 7 : 4);
-      g.fillText(String(k), x, L.beatY - 9);
+      g.fillText(dense ? c.names[Math.floor(n / 8)] : String(k), x, L.beatY - 9);
     }
   }
   // фазы
@@ -584,30 +608,64 @@ function drawLane(t) {
   });
   // метки звуков
   g.textBaseline = 'middle'; g.font = '500 10px "Golos Text", sans-serif';
-  let lastX = -1e9;
-  for (const m of M.marks) {
-    if (m[0] < M.a || m[0] > M.b) continue;
-    const x = tx(m[0]);
+  const mk = M.marks.filter(m => m[0] >= M.a && m[0] <= M.b), xs = mk.map(m => tx(m[0]));
+  xs.forEach(x => {
     g.strokeStyle = 'rgba(230,182,90,.35)'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, 14); g.lineTo(x, L.curveB); g.stroke(); g.setLineDash([]);
     g.save(); g.translate(x, 8); g.rotate(Math.PI / 4); g.fillStyle = C('--gold'); g.fillRect(-3, -3, 6, 6); g.restore();
-    if (x - lastX > 60) { g.fillStyle = C('--gold'); g.textAlign = x > W - 80 ? 'right' : 'left'; g.fillText(m[1], x + (x > W - 80 ? -7 : 7), 8); lastX = x }
+  });
+  // Подпись справа от ромба, а если не помещается — слева; не налезая ни на соседние ромбы, ни на прошлую подпись.
+  // На узкой шкале всего номера часть подписей пропускается.
+  let lastEnd = -1e9; g.fillStyle = C('--gold'); g.textAlign = 'left';
+  mk.forEach((m, i) => {
+    const x = xs[i], w = g.measureText(m[1]).width, nx = i + 1 < xs.length ? xs[i + 1] - 5 : W - 2, px = i > 0 ? xs[i - 1] + 5 : 2;
+    let x0 = x + 7;
+    if (x0 + w > nx || x0 < lastEnd + 6) { x0 = x - 7 - w; if (x0 < Math.max(px, lastEnd + 6)) return }
+    g.fillText(m[1], x0, 8); lastEnd = x0 + w;
+  });
+  // края петли — их можно тянуть
+  if (loopKey !== 'all') {
+    g.fillStyle = C('--jade');
+    for (const e of [loopA, loopB]) { const xe = tx(e); g.fillRect(xe - 1, 12, 2, H - 14); g.fillRect(xe - 4, L.top + 10, 8, 18) }
   }
   // курсор
   const x = tx(clamp(t, M.a, M.b));
   g.fillStyle = C('--ink'); g.fillRect(x - 1, 12, 2, H - 14);
 }
 function laneT(e) { const r = laneC.getBoundingClientRect(); return clamp(M.a + (e.clientX - r.left - L.pad) / (r.width - 2 * L.pad) * (M.b - M.a), M.a, M.b) }
-let laneDrag = false;
+let laneDrag = false, edgeDrag = null;
+function edgeAt(e) {
+  if (loopKey === 'all') return null;
+  const r = laneC.getBoundingClientRect(), x = e.clientX - r.left, tol = e.pointerType === 'touch' ? 16 : 9;
+  const da = Math.abs(x - tx(loopA)), db = Math.abs(x - tx(loopB));
+  if (Math.min(da, db) > tol) return null;
+  return da <= db ? 'a' : 'b';
+}
 laneC.addEventListener('pointerdown', e => {
-  laneDrag = true; laneC.setPointerCapture(e.pointerId);
+  try { laneC.setPointerCapture(e.pointerId) } catch (err) {}
+  edgeDrag = edgeAt(e);
+  if (edgeDrag) return;
+  laneDrag = true;
   const t = laneT(e);
   if (t < loopA || t > loopB) setLoop(-1);
   if (st === 'gap') { gapThen = null; $('gap').hidden = true; st = 'paused'; setPlayBtn() }
   if (st === 'turn') { st = 'watch'; showCover(false) }
   seekTrack(t);
 });
-laneC.addEventListener('pointermove', e => { if (laneDrag) seekTrack(laneT(e)) });
-laneC.addEventListener('pointerup', () => { laneDrag = false });
+laneC.addEventListener('pointermove', e => {
+  if (edgeDrag) {
+    const t = laneT(e);
+    if (edgeDrag === 'a') setRange(Math.min(t, loopB - .4), loopB, 'own'); else setRange(loopA, Math.max(t, loopA + .4), 'own');
+    if (!playing()) seekTrack(edgeDrag === 'a' ? loopA : loopB);
+    return;
+  }
+  if (laneDrag) seekTrack(laneT(e));
+  else laneC.style.cursor = edgeAt(e) ? 'ew-resize' : 'pointer';
+});
+const laneUp = () => {
+  if (edgeDrag && !playing()) seekTrack(loopA);
+  laneDrag = false; edgeDrag = null;
+};
+laneC.addEventListener('pointerup', laneUp); laneC.addEventListener('pointercancel', laneUp);
 
 // ── приближение и сдвиг ролика
 const PRESETS = { full: { z: 1, cx: .5, cy: .5 }, upper: { z: 1.6, cx: .5, cy: .33 }, lower: { z: 1.6, cx: .5, cy: .58 } };
@@ -636,7 +694,7 @@ function zoomAt(f, px, py) {
 }
 const ptrs = new Map(); let pinch0 = null, tapStart = null, tapTimer = 0;
 stage.addEventListener('pointerdown', e => {
-  stage.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); stage.classList.add('drag');
+  try { stage.setPointerCapture(e.pointerId) } catch (err) {} ptrs.set(e.pointerId, [e.clientX, e.clientY]); stage.classList.add('drag');
   tapStart = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]) }
 });
@@ -722,22 +780,55 @@ $('stepB').addEventListener('click', () => step(-1));
 $('stepF').addEventListener('click', () => step(1));
 $('playBtn').addEventListener('click', toggle);
 
-// ── фазы: крутить только одну
+// ── петля: всё движение, одна фаза, арка или своя (key: all | phN | arcN | own)
+function setRange(a, b, key) {
+  loopA = clamp(Math.min(a, b), M.a, M.b); loopB = clamp(Math.max(a, b), M.a, M.b);
+  if (loopB - loopA < .4) { loopB = Math.min(M.b, loopA + .4); loopA = Math.min(loopA, loopB - .4) }
+  loopKey = key; loopPh = key.slice(0, 2) === 'ph' ? Number(key.slice(2)) : -1;
+  for (const b of $('phaseChips').querySelectorAll('.pchip[data-k]')) b.classList.toggle('on', b.dataset.k === key);
+  const info = $('loopInfo');
+  if (info) info.textContent = key === 'all' ? '' : 'петля ' + fmtS(loopA) + '–' + fmtS(loopB) + ' · ' + (loopB - loopA).toFixed(1) + ' с';
+}
 function setLoop(i) {
-  loopPh = i;
-  if (i < 0) { loopA = M.a; loopB = M.b }
-  else { const p = M.phases[i]; loopA = clamp(p[0] - .2, M.a, M.b); loopB = clamp(p[1] + .2, M.a, M.b); if (loopB - loopA < .4) loopB = Math.min(M.b, loopA + .4) }
-  for (const b of $('phaseChips').querySelectorAll('.pchip')) b.classList.toggle('on', Number(b.dataset.i) === i);
+  if (i < 0) setRange(M.a, M.b, 'all');
+  else { const p = M.phases[i]; setRange(p[0] - .2, p[1] + .2, 'ph' + i) }
 }
 function renderPhaseChips() {
-  const el = $('phaseChips'); el.innerHTML = '<span class="lab">крутить:</span>';
-  const mk = (i, label, hold) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'pchip' + (hold ? ' hold' : ''); b.dataset.i = i; b.textContent = label;
-    b.addEventListener('click', () => { setLoop(i); ensureAudio(); begin('watch', loopA) });
-    el.appendChild(b);
+  const el = $('phaseChips'); el.innerHTML = '';
+  const row = label => { const r = document.createElement('div'); r.className = 'chips'; const l = document.createElement('span'); l.className = 'lab'; l.textContent = label; r.appendChild(l); el.appendChild(r); return r };
+  const mk = (r, key, label, cls, fn) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pchip' + (cls ? ' ' + cls : '');
+    if (key) b.dataset.k = key;
+    b.textContent = label; b.addEventListener('click', fn); r.appendChild(b); return b;
   };
-  mk(-1, 'Всё движение');
-  M.phases.forEach((p, i) => mk(i, p[2], p[4] === 'hold'));
+  const go = () => { ensureAudio(); begin('watch', loopA) };
+  let r = row(M.full ? 'эпизод:' : 'крутить:');
+  mk(r, 'all', M.full ? 'Весь номер' : 'Всё движение', '', () => { setLoop(-1); go() });
+  M.phases.forEach((p, i) => mk(r, 'ph' + i, p[2], p[4] === 'hold' ? 'hold' : '', () => { setLoop(i); go() }));
+  if (M.full && window.ARCS) {
+    r = row('арки ~15 с:');
+    ARCS.forEach((a, i) => mk(r, 'arc' + i, fmtS(a[0]) + '–' + fmtS(a[1]) + ' · ' + a[2], '', () => { setRange(a[0], a[1], 'arc' + i); go() }));
+  }
+  r = row('своя петля:');
+  mk(r, '', '⟦ начало здесь', 'own', () => { const t = trackT(); setRange(t, t < loopB - .4 ? loopB : t + (loopB - loopA), 'own') });
+  mk(r, '', 'конец здесь ⟧', 'own', () => { const t = trackT(); setRange(t > loopA + .4 ? loopA : t - (loopB - loopA), t, 'own') });
+  if (M.full) mk(r, '', '15 с отсюда', 'own', () => { const t = Math.min(trackT(), M.b - 15); setRange(t, t + 15, 'own'); go() });
+  const info = document.createElement('span'); info.className = 'info'; info.id = 'loopInfo'; r.appendChild(info);
+}
+// В режиме «весь номер»: какое отдельное движение идёт сейчас — ближе всего к его середине.
+function nowMoveAt(t) {
+  let best = -1, bd = 1e9;
+  MOVES.forEach((m, i) => { if (m.full || t < m.a || t >= m.b) return; const d = Math.abs(t - (m.a + m.b) / 2) / (m.b - m.a); if (d < bd) { bd = d; best = i } });
+  return best;
+}
+function renderNow(t) {
+  if (!M.full) return;
+  const k = nowMoveAt(t); if (k === nowIdx) return;
+  nowIdx = k; const el = $('nowMove'); el.innerHTML = '';
+  if (k < 0) return;
+  el.appendChild(document.createTextNode('Сейчас: ' + NUM(k) + '. ' + MOVES[k].title));
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'отдельно ›'; b.title = 'Открыть это движение с разбором';
+  b.addEventListener('click', () => selectMove(k, true)); el.appendChild(b);
 }
 
 // ── список движений
@@ -751,11 +842,11 @@ function renderList() {
       og = document.createElement('optgroup'); og.label = ep; sel.appendChild(og);
     }
     const b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.id = 'it-' + i;
-    b.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="t"></span><span class="r"></span>';
+    b.innerHTML = '<span class="n">' + NUM(i) + '</span><span class="t"></span><span class="r"></span>';
     b.querySelector('.t').textContent = m.title;
     b.addEventListener('click', () => selectMove(i, true));
     nav.appendChild(b);
-    const o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ' + m.title; og.appendChild(o);
+    const o = document.createElement('option'); o.value = i; o.textContent = (m.full ? '' : NUM(i) + '. ') + m.title; og.appendChild(o);
     renderListItem(i);
   });
   sel.addEventListener('change', () => selectMove(Number(sel.value), true));
@@ -792,11 +883,11 @@ function selectMove(i, user) {
   v.pause(); st = 'paused'; gapThen = null; $('gap').hidden = true; showCover(false);
   mi = clamp(i, 0, MOVES.length - 1); M = MOVES[mi]; rep = 0;
   setLoop(-1); REF = refCurve(M.a, M.b);
-  $('mNum').textContent = mi + 1;
+  $('mNum').textContent = NUM(mi); $('mNum').hidden = !!M.full; $('nowMove').hidden = !M.full; nowIdx = -2;
   $('mEp').textContent = M.ep + ' · ' + fmt(M.a) + '–' + fmt(M.b) + ' · ' + M.where;
   $('mTitle').textContent = M.title;
   $('pickSel').value = mi;
-  document.title = (mi + 1) + '. ' + M.title + ' — тренажёр движений';
+  document.title = (M.full ? '' : NUM(mi) + '. ') + M.title + ' — тренажёр движений';
   for (let k = 0; k < MOVES.length; k++) { const b = $('it-' + k); if (b) b.classList.toggle('on', k === mi) }
   const it = $('it-' + mi); if (it && user) it.scrollIntoView({ block: 'nearest' });
   renderPhaseChips(); setLoop(-1); renderDetail(); renderCounts(); renderSelf(); updateTakeUI();
@@ -883,7 +974,7 @@ $('viewBtn').addEventListener('click', () => {
   if (camView === 'live') { if (take && take.moveId === M.id) { setCamView('take'); setLoopToTake(); if (!playing()) play() } }
   else setCamView('live');
 });
-function setLoopToTake() { if (take && (loopA < take.A - .01 || loopB > take.B + .01)) setLoop(-1) }
+function setLoopToTake() { if (take && (loopA < take.A - .01 || loopB > take.B + .01)) setRange(take.A, take.B, 'own') }
 
 // Скорость движения в кадре камеры: средняя разница яркости соседних кадров (как кривая образца).
 function measureLoop() {
@@ -956,7 +1047,7 @@ function onRecStop() {
   take.curve = buildTakeCurve(take);
   takeV.src = take.url; takeV.load();
   const ext = recInfo.mime.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
-  const a = $('dlBtn'); a.href = take.url; a.download = 'попытка_' + (mi + 1) + '_' + M.id + '_' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.' + ext; a.hidden = false;
+  const a = $('dlBtn'); a.href = take.url; a.download = 'попытка_' + (NUM(mi) || 'номер') + '_' + M.id + '_' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.' + ext; a.hidden = false;
   recInfo = null;
   updateTakeUI(); setCamView('take'); setLoopToTake();
   st = 'paused'; play();
