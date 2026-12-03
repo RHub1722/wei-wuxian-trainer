@@ -39,6 +39,11 @@ button { cursor: pointer }
 
 .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr) }
 .list { border-right: 1px solid var(--line); position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 6px 0 24px }
+.navsw { padding: 10px 14px 2px }
+.navsw .seg, .picknav .seg { display: flex; width: 100% }
+.navsw .seg button, .picknav .seg button { flex: 1 }
+.picknav { display: none; margin-bottom: 8px }
+.phl dd .open { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; margin-left: 6px; font-size: 12px; color: var(--ink-2) }
 .grp { padding: 14px 16px 4px; font-family: var(--f-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3) }
 .item { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent; padding: 7px 14px 7px 13px; color: var(--ink-2) }
 .item:hover { background: var(--panel); color: var(--ink) }
@@ -167,7 +172,7 @@ dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-rad
 @media (max-width: 920px) {
   .layout { grid-template-columns: minmax(0, 1fr) }
   .list { display: none }
-  .pick { display: flex }
+  .pick, .picknav { display: flex }
   .mhead .nav { display: none }
   .work { padding-left: max(16px, env(safe-area-inset-left)) }
   .duo.cam-on { grid-template-columns: minmax(0, 1fr) }
@@ -207,6 +212,7 @@ dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-rad
   <nav class="list" id="list" aria-label="Движения номера"></nav>
 
   <main class="work">
+    <div class="picknav"><span class="seg" id="segNav2" role="group" aria-label="Список"></span></div>
     <div class="pick">
       <button class="nbtn" id="prevM2" type="button" aria-label="Предыдущее движение">‹</button>
       <select id="pickSel" aria-label="Движение"></select>
@@ -316,7 +322,8 @@ dialog kbd { font: 12px var(--f-mono); border: 1px solid var(--line); border-rad
 <dialog id="help">
   <h2>Как заниматься</h2>
   <p>Выберите движение слева (на телефоне — в списке сверху). Оно крутится по кругу. Щёлкните по фазе под шкалой, чтобы крутить только её — например, один замах.</p>
-  <p>Первый пункт списка — <b>весь номер</b> одним роликом, 75 с. Там можно крутить эпизод, готовую арку примерно на 15 с или свою петлю: «начало здесь», «конец здесь», «15 с отсюда». Края петли на шкале можно тянуть. Кнопка «отдельно» открывает движение, которое идёт сейчас, с подробным разбором.</p>
+  <p>Первый пункт списка — <b>весь номер</b> одним роликом, 75 с: можно крутить эпизод или свою петлю — «начало здесь», «конец здесь», «15 с отсюда». Края петли на шкале можно тянуть.</p>
+  <p>Переключатель над списком — <b>«По движениям» / «По аркам»</b>. Арка — кусок номера целиком: шесть коротких, по 13–15 с, и длинная 0:26–1:05 (флейта, весь бой, спасение). У арки своя шкала, а движения внутри неё — как фазы: любое можно крутить отдельно. Кнопка «отдельно ›» открывает движение с подробным разбором.</p>
   <h3>Порядок работы с движением</h3>
   <ol class="order" id="hOrd"></ol>
   <h3>Кривая скорости</h3>
@@ -341,9 +348,32 @@ const VBASE = (document.querySelector('meta[name="video-base"]') || {}).content 
   const m = document.querySelector('meta[name="v3-data"]'); if (!m || !m.content) return;
   const s = document.createElement('script'); s.src = m.content; s.onerror = () => s.remove(); document.head.appendChild(s);
 })();
-// Номер движения в списке: «весь номер» без номера, остальные 1…25.
-const NUM = i => MOVES[i].full ? '' : String(MOVES[0].full ? i : i + 1);
 const fmtS = x => { const m = Math.floor(x / 60), s = Math.round((x - 60 * m) * 100) / 100; return m + ':' + (s < 10 ? '0' : '') + s };
+// Номера: движения 1…25, арки А1…, «весь номер» без номера.
+MOVES.filter(m => !m.full).forEach((m, k) => { m.num = String(k + 1) });
+MOVES[0].num = '';
+// Арка — пункт списка на ролике всего номера. Фазы арки — движения внутри неё: перекрытия делятся пополам.
+function buildArc(arc, k) {
+  const [a, b, title, id] = arc;
+  const mv = MOVES.filter(m => !m.full && m.b > a + .3 && m.a < b - .3).sort((p, q) => p.a - q.a);
+  const ph = [];
+  mv.forEach((m, i) => {
+    const prev = mv[i - 1], next = mv[i + 1];
+    const s = Math.max(a, prev && prev.b > m.a ? (prev.b + m.a) / 2 : m.a);
+    const e = Math.min(b, next && m.b > next.a ? (m.b + next.a) / 2 : m.b);
+    if (e - s >= .3) ph.push([s, e, m.title, m.phases.map(p => p[2]).join(' → '), '', m]);
+  });
+  return {
+    id: id || 'arc' + (k + 1), num: 'А' + (k + 1), ep: 'Арки', clip: 'FULL', a, b, zoom: 'full', full: true, arc: true,
+    title, where: Math.round(b - a) + ' с · ' + ph.length + ' движ.',
+    phases: ph, marks: FULL_MOVE.marks.filter(x => x[0] >= a && x[0] <= b),
+    smooth: FULL_MOVE.smooth, errors: FULL_MOVE.errors, video: FULL_MOVE.video, drill: window.ARC_DRILL || FULL_MOVE.drill
+  };
+}
+MOVES.splice(1, 0, ...(window.ARCS || []).map(buildArc));
+const NUM = i => MOVES[i].num;
+// Список: «По движениям» — весь номер и 25 движений, «По аркам» — весь номер и арки.
+const shown = m => m.id === 'full' || (S.nav === 'arcs' ? !!m.arc : !m.full);
 const FPS_SRC = 24, FPS_SMOOTH = 96;
 
 // ── хранилище: настройки и прогресс по движениям (только в этом браузере)
@@ -352,7 +382,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} }
 };
 const SKEY = 'wwx-practice-settings-v1', PKEY = 'wwx-practice-progress-v1';
-const S = Object.assign({ rate: 0.5, mirror: true, sound: 'track', mode: 'loop', gap: 1, smooth: true }, store.get(SKEY, {}));
+const S = Object.assign({ rate: 0.5, mirror: true, sound: 'track', mode: 'loop', gap: 1, smooth: true, nav: 'moves' }, store.get(SKEY, {}));
 const P = store.get(PKEY, {});
 const saveS = () => store.set(SKEY, S), saveP = () => store.set(PKEY, P);
 const prog = id => (P[id] = P[id] || { w: 0, o: 0, s: '' });
@@ -802,17 +832,18 @@ function renderPhaseChips() {
     b.textContent = label; b.addEventListener('click', fn); r.appendChild(b); return b;
   };
   const go = () => { ensureAudio(); begin('watch', loopA) };
-  let r = row(M.full ? 'эпизод:' : 'крутить:');
-  mk(r, 'all', M.full ? 'Весь номер' : 'Всё движение', '', () => { setLoop(-1); go() });
+  let r = row(M.arc ? 'движение:' : M.full ? 'эпизод:' : 'крутить:');
+  mk(r, 'all', M.arc ? 'Вся арка' : M.full ? 'Весь номер' : 'Всё движение', '', () => { setLoop(-1); go() });
   M.phases.forEach((p, i) => mk(r, 'ph' + i, p[2], p[4] === 'hold' ? 'hold' : '', () => { setLoop(i); go() }));
-  if (M.full && window.ARCS) {
-    r = row('арки ~15 с:');
-    ARCS.forEach((a, i) => mk(r, 'arc' + i, fmtS(a[0]) + '–' + fmtS(a[1]) + ' · ' + a[2], '', () => { setRange(a[0], a[1], 'arc' + i); go() }));
+  if (M.full) {
+    // Арки — отдельные пункты списка: кнопка открывает арку целиком, со своей шкалой.
+    r = row('арки:');
+    MOVES.forEach((m, i) => { if (m.arc) mk(r, '', m.num + ' · ' + fmtS(m.a) + '–' + fmtS(m.b) + ' · ' + m.title, i === mi ? 'on' : '', () => { selectMove(i, true); ensureAudio(); play() }) });
   }
   r = row('своя петля:');
   mk(r, '', '⟦ начало здесь', 'own', () => { const t = trackT(); setRange(t, t < loopB - .4 ? loopB : t + (loopB - loopA), 'own') });
   mk(r, '', 'конец здесь ⟧', 'own', () => { const t = trackT(); setRange(t > loopA + .4 ? loopA : t - (loopB - loopA), t, 'own') });
-  if (M.full) mk(r, '', '15 с отсюда', 'own', () => { const t = Math.min(trackT(), M.b - 15); setRange(t, t + 15, 'own'); go() });
+  if (M.full && M.b - M.a > 20) mk(r, '', '15 с отсюда', 'own', () => { const t = Math.min(trackT(), M.b - 15); setRange(t, t + 15, 'own'); go() });
   const info = document.createElement('span'); info.className = 'info'; info.id = 'loopInfo'; r.appendChild(info);
 }
 // В режиме «весь номер»: какое отдельное движение идёт сейчас — ближе всего к его середине.
@@ -832,10 +863,19 @@ function renderNow(t) {
 }
 
 // ── список движений
+const NAV = [['moves', 'По движениям'], ['arcs', 'По аркам']];
+function setNav(n) {
+  if (S.nav === n) return;
+  S.nav = n; saveS(); renderList(); segOn('segNav2', n);
+  if (!shown(M)) { const k = MOVES.findIndex(m => m.id !== 'full' && shown(m)); if (k >= 0) selectMove(k, true) }
+}
 function renderList() {
   const nav = $('list'), sel = $('pickSel'); nav.innerHTML = ''; sel.innerHTML = '';
+  const sw = document.createElement('div'); sw.className = 'navsw'; sw.innerHTML = '<span class="seg" id="segNav" role="group" aria-label="Список"></span>';
+  nav.appendChild(sw); seg('segNav', NAV, S.nav, setNav);
   let ep = null, og = null;
   MOVES.forEach((m, i) => {
+    if (!shown(m)) return;
     if (m.ep !== ep) {
       ep = m.ep;
       const h = document.createElement('div'); h.className = 'grp'; h.textContent = ep; nav.appendChild(h);
@@ -846,10 +886,17 @@ function renderList() {
     b.querySelector('.t').textContent = m.title;
     b.addEventListener('click', () => selectMove(i, true));
     nav.appendChild(b);
-    const o = document.createElement('option'); o.value = i; o.textContent = (m.full ? '' : NUM(i) + '. ') + m.title; og.appendChild(o);
+    const o = document.createElement('option'); o.value = i; o.textContent = (NUM(i) ? NUM(i) + '. ' : '') + m.title; og.appendChild(o);
     renderListItem(i);
   });
-  sel.addEventListener('change', () => selectMove(Number(sel.value), true));
+  if (shown(M)) sel.value = mi;
+}
+$('pickSel').addEventListener('change', () => selectMove(Number($('pickSel').value), true));
+// Соседний пункт в текущем списке (движения или арки).
+function navStep(d) {
+  const vis = MOVES.map((m, i) => i).filter(i => shown(MOVES[i]));
+  const k = vis.indexOf(mi);
+  selectMove(vis[clamp(k < 0 ? 0 : k + d, 0, vis.length - 1)], true);
 }
 function renderListItem(i) {
   const b = $('it-' + i); if (!b) return;
@@ -870,7 +917,11 @@ function renderDetail() {
     bt.addEventListener('click', () => { setLoop(i); ensureAudio(); begin('watch', loopA) });
     dt.appendChild(bt);
     const dd = document.createElement('dd'); if (p[4] === 'hold') dd.className = 'hold';
-    const b = document.createElement('b'); b.textContent = p[2] + '. '; dd.appendChild(b); dd.appendChild(document.createTextNode(p[3]));
+    const b = document.createElement('b'); b.textContent = (p[5] ? p[5].num + '. ' : '') + p[2] + '. '; dd.appendChild(b); dd.appendChild(document.createTextNode(p[3]));
+    if (p[5]) {   // в арке: открыть это движение с разбором
+      const o = document.createElement('button'); o.type = 'button'; o.className = 'open'; o.textContent = 'отдельно ›';
+      o.addEventListener('click', () => selectMove(MOVES.indexOf(p[5]), true)); dd.appendChild(o);
+    }
     dl.appendChild(dt); dl.appendChild(dd);
   });
   li('dSm', M.smooth); li('dEr', M.errors); li('dVi', M.video); li('dDr', M.drill);
@@ -882,12 +933,14 @@ function selectMove(i, user) {
   const wasPlaying = playing() || st === 'gap';
   v.pause(); st = 'paused'; gapThen = null; $('gap').hidden = true; showCover(false);
   mi = clamp(i, 0, MOVES.length - 1); M = MOVES[mi]; rep = 0;
+  // Открыли пункт из другого списка (кнопка «отдельно», ссылка) — переключить список на его вид.
+  if (!shown(M)) { S.nav = M.arc ? 'arcs' : 'moves'; saveS(); renderList(); segOn('segNav2', S.nav) }
   setLoop(-1); REF = refCurve(M.a, M.b);
-  $('mNum').textContent = NUM(mi); $('mNum').hidden = !!M.full; $('nowMove').hidden = !M.full; nowIdx = -2;
+  $('mNum').textContent = NUM(mi); $('mNum').hidden = M.id === 'full'; $('nowMove').hidden = !M.full; nowIdx = -2;
   $('mEp').textContent = M.ep + ' · ' + fmt(M.a) + '–' + fmt(M.b) + ' · ' + M.where;
   $('mTitle').textContent = M.title;
   $('pickSel').value = mi;
-  document.title = (M.full ? '' : NUM(mi) + '. ') + M.title + ' — тренажёр движений';
+  document.title = (NUM(mi) ? NUM(mi) + '. ' : '') + M.title + ' — тренажёр движений';
   for (let k = 0; k < MOVES.length; k++) { const b = $('it-' + k); if (b) b.classList.toggle('on', k === mi) }
   const it = $('it-' + mi); if (it && user) it.scrollIntoView({ block: 'nearest' });
   renderPhaseChips(); setLoop(-1); renderDetail(); renderCounts(); renderSelf(); updateTakeUI();
@@ -897,10 +950,11 @@ function selectMove(i, user) {
   if (wasPlaying && user) { st = 'paused'; play() }
   setPlayBtn();
 }
-$('prevM').addEventListener('click', () => selectMove(mi - 1, true));
-$('nextM').addEventListener('click', () => selectMove(mi + 1, true));
-$('prevM2').addEventListener('click', () => selectMove(mi - 1, true));
-$('nextM2').addEventListener('click', () => selectMove(mi + 1, true));
+$('prevM').addEventListener('click', () => navStep(-1));
+$('nextM').addEventListener('click', () => navStep(1));
+$('prevM2').addEventListener('click', () => navStep(-1));
+$('nextM2').addEventListener('click', () => navStep(1));
+seg('segNav2', NAV, S.nav, setNav);
 
 // ── правила и порядок работы
 (function () {
@@ -927,8 +981,8 @@ document.addEventListener('keydown', e => {
   }
   else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') setMirror(!S.mirror);
   else if (k === 'r' || k === 'R' || k === 'к' || k === 'К') setMode(S.mode === 'loop' ? 'shadow' : 'loop');
-  else if (k === 'n' || k === 'N' || k === 'т' || k === 'Т' || k === 'PageDown') selectMove(mi + 1, true);
-  else if (k === 'p' || k === 'P' || k === 'з' || k === 'З' || k === 'PageUp') selectMove(mi - 1, true);
+  else if (k === 'n' || k === 'N' || k === 'т' || k === 'Т' || k === 'PageDown') navStep(1);
+  else if (k === 'p' || k === 'P' || k === 'з' || k === 'З' || k === 'PageUp') navStep(-1);
 });
 
 // ═════════════ Камера: вы рядом с образцом, запись попытки и сравнение
